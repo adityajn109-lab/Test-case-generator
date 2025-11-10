@@ -64,43 +64,32 @@ async def generate_testcases(request: TestCaseRequest):
 async def download_excel(user_story: str = Form(...), test_cases: str = Form(...)):
     test_cases = json.loads(test_cases)
 
-    # Sort test cases by age
-    test_cases.sort(key=lambda tc: tc["TestData"].get("age", 0))
+    # Sort by first numeric value in TestData if available
+    def sort_key(tc):
+        for v in tc["TestData"].values():
+            if isinstance(v, (int, float)):
+                return v
+        return 0
+    test_cases.sort(key=sort_key)
 
     rows = []
     for tc in test_cases:
-        age = tc["TestData"].get("age", "")
-        expected_main = tc["ExpectedResult"]
+        steps = tc.get("Steps", [])
+        test_data = tc.get("TestData", {})
+        expected_main = tc.get("ExpectedResult", "")
 
-        # Define step mappings
-        step_descriptions = [
-            f"Select a ticket for a cinema-goer aged {age} years",
-            "Proceed to checkout",
-            "Verify final price calculation",
-            "Confirm purchase",
-            "Check age verification process"
-        ]
-        test_data_map = [age, "Checkout", "Calculate", "Confirm", "Verify"]
-        expected_results_map = [
-            expected_main,
-            "Discount reflected in total price" if "discount" in expected_main.lower() else "Full price reflected",
-            "Price includes discount" if "discount" in expected_main.lower() else "Price excludes discount",
-            "Purchase successful with discount" if "discount" in expected_main.lower() else "Purchase successful without discount",
-            "Age validated"
-        ]
-
-        for i in range(len(step_descriptions)):
+        for i, step in enumerate(steps, start=1):
             rows.append({
-                "User Story": user_story if i == 0 else "",
-                "Test Case ID": tc["TestCaseID"] if i == 0 else "",
-                "Description": tc["Description"] if i == 0 else "",
-                "Step": i + 1,
-                "Step Description": step_descriptions[i],
-                "Test Data": test_data_map[i],
-                "Expected Results": expected_results_map[i]
+                "User Story": user_story if i == 1 else "",
+                "Test Case ID": tc["TestCaseID"] if i == 1 else "",
+                "Description": tc["Description"] if i == 1 else "",
+                "Step": i,
+                "Step Description": step,
+                "Test Data": ", ".join([f"{k}: {v}" for k, v in test_data.items()]),
+                "Expected Results": expected_main
             })
 
-        # Add a blank row after each test case
+        # Blank row after each test case
         rows.append({
             "User Story": "",
             "Test Case ID": "",
@@ -114,7 +103,7 @@ async def download_excel(user_story: str = Form(...), test_cases: str = Form(...
     # Create DataFrame
     df = pd.DataFrame(rows)
 
-    # Save Excel in memory with formatting
+    # Save Excel with formatting
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         df.to_excel(writer, index=False, sheet_name="TestCases")
@@ -132,6 +121,7 @@ async def download_excel(user_story: str = Form(...), test_cases: str = Form(...
 
     return StreamingResponse(output, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": "attachment; filename=TestCases.xlsx"})
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8002)
