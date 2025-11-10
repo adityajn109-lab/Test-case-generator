@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Boundary Value Test Case Generator</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body class="p-4">
+<div class="container">
+    <h1 class="mb-4">Boundary Value Test Case Generator</h1>
+    <form id="testcase-form" class="mb-4">
+        <label>User Story:</label>
+        <textarea id="user_story" class="form-control mb-2"></textarea>
+        <label>Acceptance Criteria:</label>
+        <textarea id="acceptance_criteria" class="form-control mb-2"></textarea>
+        <button type="button" class="btn btn-primary" onclick="generateTestCases()">Generate Test Cases</button>
+    </form>
+
+    <div id="testcases-container"></div>
+
+    <form id="download-form" action="/download-excel" method="POST" style="display:none;">
+        <input type="hidden" name="user_story" id="hidden_user_story">
+        <input type="hidden" name="test_cases" id="hidden_test_cases">
+        <button type="submit" class="btn btn-success mt-3">Download Excel</button>
+    </form>
+</div>
+
+<script>
+async function generateTestCases() {
+    const userStory = document.getElementById('user_story').value;
+    const acceptanceCriteria = document.getElementById('acceptance_criteria').value;
+
+    const response = await fetch('/generate-testcases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_story: userStory, acceptance_criteria: acceptanceCriteria })
+    });
+
+    const data = await response.json();
+    const testCases = data.test_cases;
+
+    const container = document.getElementById('testcases-container');
+    container.innerHTML = '';
+
+    if (testCases.length > 0) {
+        testCases.forEach(tc => {
+            const card = document.createElement('div');
+            card.className = 'card mb-3';
+            card.innerHTML = `
+                <div class="card-header"><strong>${tc.TestCaseID}</strong></div>
+                <div class="card-body">
+                    <p><strong>Description:</strong> ${tc.Description}</p>
+                    <p><strong>Steps:</strong></p>
+                    <ul>${tc.Steps.map(step => `<li>${step}</li>`).join('')}</ul>
+                    <p><strong>Test Data:</strong> ${Object.entries(tc.TestData).map(([k,v]) => `${k}: ${v}`).join(', ')}</p>
+                    <p><strong>Expected Result:</strong> ${tc.ExpectedResult}</p>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+
+        document.getElementById('hidden_user_story').value = userStory;
+        document.getElementById('hidden_test_cases').value = JSON.stringify(testCases);
+        document.getElementById('download-form').style.display = 'block';
+    } else {
+        container.innerHTML = '<p class="text-danger">No test cases generated. Check your input or try again.</p>';
+    }
+}
+</script>
+</body>
+</html>
